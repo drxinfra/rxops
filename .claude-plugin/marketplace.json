@@ -9,7 +9,7 @@
       "name": "rxops",
       "source": "./",
       "description": "Скилы для администраторов Directum RX: инцидент, логи и база ошибок, PostgreSQL, RabbitMQ, Elasticsearch, обновление, бэкап, ИБ, прикладной код, сайзинг. Хуки безопасности даёт agent-guard, он ставится вместе.",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "category": "devops",
       "tags": [
         "directum-rx",

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Собирает архивы релиза в dist/.
 
-  dist/rxops-<версия>.zip            весь плагин: для `claude --plugin-dir` и установки без GitHub
+  dist/rxops-<версия>.zip            весь плагин: для `claude --plugin-dir`, установки без GitHub
+                                     и агента rxops для Kilo Code (kilo/install.py)
   dist/skills/<скил>-<версия>.zip    каждый скил отдельно: для загрузки в Claude Desktop и claude.ai
   dist/SHA256SUMS                    контрольные суммы всех архивов
 
@@ -15,7 +16,7 @@ import sys
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PLUGIN_FILES = [".claude-plugin", "skills", "README.md", "LICENSE", "NOTICE"]
+PLUGIN_FILES = [".claude-plugin", "skills", "kilo", "README.md", "LICENSE", "NOTICE"]
 SKIP_DIRS = {"__pycache__", ".git"}
 SKIP_FILES = {".DS_Store"}
 # Одинаковое время у всех файлов: архив с теми же исходниками даёт ту же сумму.

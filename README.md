@@ -2,7 +2,7 @@
 
 <img src="assets/icon.svg" width="88" height="88" align="right" alt="rxops">
 
-**Agent Skills for Directum RX operations.** A Claude Code plugin with skills for administrators of Directum RX (Sungero): incident triage, logs and a base of ~200 known errors, PostgreSQL, RabbitMQ, Elasticsearch, updates with rollback, backup verification, security self-assessment, sizing, and connecting the agent to RX help via [rxmcp](https://github.com/drxinfra/rxmcp). Read-only by default: `es_check.py`, `mq_check.py` and `preflight.py` send read-only GET requests only to the addresses you give them (Elasticsearch, RabbitMQ management API, the RX health check URL); nothing is sent anywhere else. Safety hooks come from the agent-guard plugin (installed as a dependency). Content is in Russian.
+**Agent Skills for Directum RX operations.** A Claude Code plugin with skills for administrators of Directum RX (Sungero): incident triage, logs and a base of ~200 known errors, PostgreSQL, RabbitMQ, Elasticsearch, updates with rollback, backup verification, security self-assessment, sizing, and connecting the agent to RX help via [rxmcp](https://github.com/drxinfra/rxmcp). Read-only by default: `es_check.py`, `mq_check.py` and `preflight.py` send read-only GET requests only to the addresses you give them (Elasticsearch, RabbitMQ management API, the RX health check URL); nothing is sent anywhere else. Safety hooks come from the agent-guard plugin (installed as a dependency). For Kilo Code the release includes a ready read-only agent `rxops` (`kilo/install.py`): every Bash command asks for approval, file edits are denied, and a small plugin masks secrets in bash/read/grep output and keeps a command journal. Content is in Russian.
 
 Набор скилов для ИИ-агента, который помогает администратору Directum RX: разобрать инцидент, найти ошибку в логах, проверить базу, брокер, поиск и бэкап, спланировать обновление, оценить защищённость и посчитать железо. Скил — это инструкция для агента: что смотреть, какими командами, что считать нормой и куда идти дальше. Агент подгружает нужный скил сам, когда тема вопроса совпала с его описанием.
 
@@ -36,6 +36,22 @@
 
   Проверено вживую в Claude Code 2.1. Ограничения, настройки и выключение описаны в README agent-guard.
 
+### Что гарантирует каждый хост
+
+Хуки Claude Code в Kilo Code не работают, поэтому для него сделан отдельный агент со своими правами и плагином. Защита устроена по-разному:
+
+| | Claude Code + agent-guard | Kilo Code, агент rxops |
+|---|---|---|
+| Команды, которые меняют систему | agent-guard останавливает и спрашивает, после согласия агент выполняет | агент не выполняет: показывает команду для ручного запуска, правило агента это перекрывает |
+| Команды только на чтение | идут без вопроса | каждая спрашивается (`bash: ask`) |
+| Правка и создание файлов | спрашивает | запрещена (`edit: deny`) |
+| Субагенты и внешние запросы | настраиваются правами Claude Code | запрещены |
+| Маскировка паролей, токенов и ключей | хук agent-guard для Bash, Read и Grep | плагин rxops-guard для bash, read и grep; при сбое маскировщика вывод модели не передаётся |
+| Журнал команд | agent-guard, профили `prod`, `test`, `off` | rxops-guard, без профилей |
+| Чем защита заканчивается | проверка команд построена на шаблонах, необычно записанную команду может пропустить; в режиме обхода разрешений на подтверждение не рассчитывайте | «Allow always» и авто-одобрение (щит) выполняют команду без вопроса; аргументы команд и вывод MCP-инструментов не маскируются |
+
+Подробно про Kilo: [kilo/README.md](kilo/README.md), про agent-guard: его [README](https://github.com/drxinfra/agent-guard).
+
 ## Установка
 
 **Claude Code** (рекомендуется: скилы и хуки agent-guard ставятся вместе):
@@ -51,7 +67,16 @@
 
 **Claude Desktop и claude.ai.** Загрузите нужные скилы архивами из `skills/` релиза (Settings → Capabilities → Skills). Хуков там нет: подтверждение и маскировка держатся на инструкциях скилов.
 
-**Другие агенты.** Скилы написаны в открытом формате Agent Skills (папка с `SKILL.md`, см. [agentskills.io](https://agentskills.io)). Агент, который понимает этот формат, может взять папки из `skills/` как есть. Проверяли мы только в Claude Code.
+**Kilo Code: отдельный агент rxops.** В архиве релиза есть готовый агент только для чтения. Распакуйте архив и выполните одну команду:
+
+```
+python3 kilo/install.py                # глобально, в ~/.config/kilo
+python3 kilo/install.py --project      # в проект, в ./.kilo
+```
+
+После установки перезапустите Kilo и выберите агента `rxops`. Он ставит те же 11 скилов, но с другими правами: каждая команда Bash спрашивается, правка файлов, субагенты и внешние запросы запрещены, изменяющие команды агент не выполняет вовсе, а оформляет для ручного запуска. Вывод `bash`, `read` и `grep` маскируется плагином `rxops-guard`, он же ведёт журнал команд. Установщик не трогает `kilo.json`. Подробности и ограничения: [kilo/README.md](kilo/README.md).
+
+**Другие агенты.** Скилы написаны в открытом формате Agent Skills (папка с `SKILL.md`, см. [agentskills.io](https://agentskills.io)). Агент, который понимает этот формат, может взять папки из `skills/` как есть. Скилы проверены в Claude Code, для Kilo Code в архиве есть отдельный агент `rxops` с правами и плагином маскировки. В остальных агентах подтверждения и маскировки нет: они держатся на инструкциях скилов.
 
 ## Как пользоваться
 
@@ -69,6 +94,7 @@
 
 - Как устроен скил и правила оформления: [docs/authoring.md](docs/authoring.md).
 - Проверки: `python3 tools/check_skills.py`, `python3 -m unittest discover -s tests`, `sh tools/leakcheck.sh`.
+- Агент и плагин для Kilo лежат в `kilo/`, их тесты: `tests/test_kilo_install.py` и `tests/test_kilo_guard.py`.
 - Общий маскировщик живёт в `shared/`, копии в скилах раскладывает `python3 tools/sync_shared.py`.
 - Справочник ошибок для `rx-logs` собирается из статей сайта: `python3 tools/sync_errors.py`.
 - Архивы релиза: `python3 tools/package.py`.
