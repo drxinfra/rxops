@@ -51,14 +51,14 @@ class CliTest(unittest.TestCase):
             with self.subTest(sub):
                 d = js(sub)
                 self.assertEqual(d["tool"], "sizing.py")
-                self.assertEqual(d["version"], "0.1.0")
+                self.assertEqual(d["version"], "0.2.0")
                 self.assertEqual(d["calculator"], sub)
                 self.assertTrue(d["source"].startswith("https://drxinfra.ru/"))
 
     def test_servers_defaults(self):
         d = js("servers")
         prod = d["contours"][0]
-        self.assertEqual(prod["totals"], {"vms": 5, "cpu": 22, "ram": 52, "disk": 780})
+        self.assertEqual(prod["totals"], {"vms": 5, "cpu": 30, "ram": 64, "disk": 780})
         self.assertEqual(prod["backupGB"], 450)
         self.assertEqual(d["grand"]["vms"], 9)
         self.assertEqual(d["derived"]["U"], 90)
@@ -119,7 +119,7 @@ class CliTest(unittest.TestCase):
     def test_tables(self):
         code, out, _ = run("servers")
         self.assertEqual(code, 0)
-        self.assertIn("Продуктивный контур: 5 ВМ, 22 vCPU, 52 ГБ ОЗУ, диски 780 ГБ", out)
+        self.assertIn("Продуктивный контур: 5 ВМ, 30 vCPU, 64 ГБ ОЗУ, диски 780 ГБ", out)
         self.assertIn("Резервные копии вне контура: 450 ГБ", out)
         code, out, _ = run("servers", "--details", "--preset", "holding")
         self.assertIn("Квота неймспейса", out)

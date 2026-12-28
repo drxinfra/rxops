@@ -33,7 +33,7 @@ except ImportError:  # pragma: no cover
     from urllib import quote, unquote
 
 TOOL = "sizing.py"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 # ---------------------------------------------------------------- общие помощники
 
@@ -99,10 +99,10 @@ def plural(n, one, few, many):
 
 # ---------------------------------------------------------------- сайзинг (sizing.js)
 
-VERSIONS = ["26.2", "26.1", "25.3", "25.2", "25.1", "4.12", "4.11", "4.10", "4.9"]
+VERSIONS = ["27.1", "26.3", "26.2", "26.1", "25.3", "25.2", "25.1", "4.12", "4.11", "4.10", "4.9"]
 
 DEFAULTS = {
-    "ver": "26.2",
+    "ver": "26.3",
     "users": 300, "active": 0, "mobile": 0,
     "docsYear": 60000, "docKB": 500, "years": 5, "historyGB": 0,
     "fts": 1, "dcs": 0, "ario": 0, "arioPages": 300,
@@ -136,6 +136,12 @@ def _node(role, n, cpu, ram, disk, sw, note, **extra):
     return d
 
 
+def nomad(m):
+    """Сервис NOMAD по требованиям вендора: ядра ступенями, память 2 ГБ + 1,5 ГБ на каждые 50 работающих."""
+    cpu = 2 if m <= 50 else (4 if m <= 100 else (8 if m <= 200 else (12 if m <= 500 else 16)))
+    return cpu, even(2 + 1.5 * math.ceil(m / 50))
+
+
 def size_contour(p, inp, kind):
     """Размер одного контура. p: U активных, T всего, M мобильных, storeGB, dbGB, ha, monitoring."""
     nodes, notes = [], []
@@ -144,14 +150,15 @@ def size_contour(p, inp, kind):
     ha = bool(p["ha"])
     U, T, M = p["U"], p["T"], p["M"]
     os_disk = 100 if win else 60
+    floor = bool(p.get("min"))                   # прод и препрод: не ниже типовых требований вендора
 
     # --- приложение: веб-сервер, сервисы, воркеры RX ---
     app_cpu = even(3 + U / 45)
     app_ram = even(10 + U / 18)
     mobile_co = 0 < M < 100                      # NOMAD рядом с приложением
     if mobile_co:
-        app_cpu += 2
-        app_ram += 4
+        app_cpu += nomad(M)[0]
+        app_ram += nomad(M)[1]
     rmq_co = not k8s and not ha and U <= 300     # RabbitMQ на узле приложения
     if rmq_co:
         app_cpu += 2
@@ -190,16 +197,22 @@ def size_contour(p, inp, kind):
 
     # --- NOMAD (мобильные) ---
     if M >= 100:
-        nomad_n = math.ceil(M / 1000) + (1 if ha else 0)
+        nomad_w = math.ceil(M / 1000)
+        nomad_n = nomad_w + (1 if ha else 0)
+        nm_cpu, nm_ram = nomad(M / nomad_w)
         if k8s:
-            nodes.append(_node("Сервер NOMAD (в кластере)", nomad_n, 2, 4, [], "под NOMAD", "", k8s=True))
+            nodes.append(_node("Сервер NOMAD (в кластере)", nomad_n, nm_cpu, nm_ram, [], "под NOMAD", "", k8s=True))
         else:
-            nodes.append(_node("Сервер NOMAD", nomad_n, 4, 8, [("ОС", os_disk)], "сервер мобильных приложений", ""))
+            nodes.append(_node("Сервер NOMAD", nomad_n, max(4, nm_cpu), max(8, nm_ram), [("ОС", os_disk)], "сервер мобильных приложений", ""))
 
     # --- СУБД ---
     db_gb = p["dbGB"]
     db_cpu = even(max(4, U / 50))
     db_ram = clamp(even(max(8, U / 20 + db_gb / 25)), 8, 256)
+    if floor and U > 50:
+        db_cpu = max(6, db_cpu)
+    if floor and U > 500:
+        db_ram = max(14, db_ram)
     db_n = 2 if ha else 1
     if inp["db"] == "mssql":
         db_sw = "Microsoft SQL Server" + (", Always On (две реплики + свидетель)" if ha else "")
@@ -238,9 +251,11 @@ def size_contour(p, inp, kind):
         idx = up(max(20, store_gb * 0.1), 10)
         f_cpu = 4 if U < 500 else (8 if U < 3000 else 12)
         f_ram = 8 if idx < 50 else (16 if idx < 200 else 32)
+        if floor:
+            f_cpu, f_ram = max(8, f_cpu), max(16, f_ram)
         nodes.append(_node("Полнотекстовый поиск", 3 if ha else 1, f_cpu, f_ram,
                            [("ОС", 50), ("индексы", up(max(50, idx if ha else idx * 1.5), 10))],
-                           "Elasticsearch или OpenSearch" + (", три узла, реплики индексов" if ha else ""),
+                           "Elasticsearch 7.17" + (", три узла, реплики индексов" if ha else ""),
                            "куча JVM не больше половины памяти узла"))
 
     # --- служба ввода ---
@@ -253,7 +268,7 @@ def size_contour(p, inp, kind):
         pages = max(50, p["arioPages"])
         a_cpu = max(4, math.ceil(pages / 80) + 2)
         a_n = math.ceil(a_cpu / 16)
-        nodes.append(_node("Интеллектуальная обработка (Ario)", a_n, even(a_cpu / a_n), max(8, even(a_cpu / a_n * 1.5)),
+        nodes.append(_node("Интеллектуальная обработка (Ario)", a_n, even(a_cpu / a_n), max(10 if win else 20, even(a_cpu / a_n * 1.5)),
                            [("ОС", os_disk), ("модели и очередь", 100)], "сервисы Ario",
                            "ориентир под " + js_str(pages) + " стр/ч; нужен быстрый процессор, точный расчёт по потоку"))
 
@@ -266,6 +281,8 @@ def size_contour(p, inp, kind):
             if n.get("k8s"):
                 q_cpu += n["n"] * n["cpu"]
                 q_ram += n["n"] * n["ram"]
+        if floor:                                    # справка RX: неймспейсу от 15 ядер и 30 ГБ
+            q_cpu, q_ram = max(15, q_cpu), max(30, q_ram)
         k8s_quota = {
             "reqCpu": even(q_cpu), "reqRam": even(q_ram),
             "limCpu": even(q_cpu * 1.5), "limRam": even(q_ram * 1.3),
@@ -309,8 +326,8 @@ def size_contour(p, inp, kind):
         logs["gb"] = up(log_day * others * inp["logDays"] * 1.3, 10)                   # ×1.3 на индексы
         logs["metricsGb"] = up(vm_count * others * 0.05 * 30 + 10, 10)                # 30 дней метрик
         heavy = log_day * others
-        m_cpu = 4 if heavy < 5 else (8 if heavy < 20 else 12)
-        m_ram = 8 if heavy < 5 else (16 if heavy < 20 else 32)
+        m_cpu = 6 if heavy < 5 else (8 if heavy < 20 else 12)
+        m_ram = 12 if heavy < 5 else (16 if heavy < 20 else 32)
         disks = [("ОС", 50), ("журналы " + js_str(inp["logDays"]) + " дней", logs["gb"]), ("метрики 30 дней", logs["metricsGb"])]
         if inp["place"] == "k8s" and inp["k8s"] == "full" and not win:
             nodes.append(_node("Журналы и долгие метрики", 1, m_cpu, m_ram, disks,
@@ -361,7 +378,7 @@ def compute(inp):
     pp = tp = None
     if inp["preprod"]:
         pp = size_contour({"U": d["U"], "T": d["T"], "M": d["M"], "storeGB": d["storeGB"], "dbGB": d["dbGB"],
-                           "ha": bool(inp["preprodLikeProd"] and inp["ha"]), "monitoring": False, "arioPages": inp["arioPages"]},
+                           "ha": bool(inp["preprodLikeProd"] and inp["ha"]), "min": True, "monitoring": False, "arioPages": inp["arioPages"]},
                           inp, "nsonly" if same_cluster else "preprod")
         pp["title"] = "Предпродуктивный контур"
         if same_cluster and pp["k8sQuota"]:
@@ -381,7 +398,7 @@ def compute(inp):
             extra["pv"] += tp["k8sQuota"]["pv"]
 
     prod = size_contour({"U": d["U"], "T": d["T"], "M": d["M"], "storeGB": d["storeGB"], "dbGB": d["dbGB"],
-                         "ha": bool(inp["ha"]), "monitoring": bool(inp["monitoring"]), "arioPages": inp["arioPages"],
+                         "ha": bool(inp["ha"]), "min": True, "monitoring": bool(inp["monitoring"]), "arioPages": inp["arioPages"],
                          "extraQuota": extra}, inp, "prod")
     prod["title"] = "Продуктивный контур"
     contours.append(prod)
@@ -407,7 +424,11 @@ def warnings(inp, d):
         w.append({"lvl": lvl, "text": t})
 
     if inp["ver"].startswith("4."):
-        add("warn", "Версия " + inp["ver"] + " из линейки 4.x. Она поддерживается, но при новом внедрении или переезде разумнее сразу брать 25.x или 26.x: иначе обновление придётся планировать почти сразу после запуска.")
+        add("warn", "Версия " + inp["ver"] + " из линейки 4.x. Она поддерживается, но при новом внедрении или переезде разумнее сразу брать 26.x: иначе обновление придётся планировать почти сразу после запуска.")
+    if inp["ver"] == "27.1":
+        add("warn", "Версия 27.1 ещё не вышла, требований вендора к ней нет. Расчёт сделан по модели и требованиям для 26.3: для бюджета этого хватит, перед закупкой сверьте с документом к 27.1.")
+    if inp["ver"] == "26.3":
+        add("info", "В 26.3 сервисы перешли на .NET 10" + (" (на Windows Server нужен .NET SDK 10.0)" if win else "") + ", а цифры по процессорам и памяти для серверов RX, СУБД и поиска в требованиях вендора те же, что для 25.2. Напрямую на неё обновляются с 25.3, 26.1 и 26.2. Решению «Мониторинг Directum RX» нужен Elasticsearch 9, а полнотекстовому поиску по-прежнему 7.17.23: это два разных экземпляра.")
     if win and inp["db"] == "pg":
         add("info", "PostgreSQL на Windows работает, но хуже, чем на Linux: медленнее ввод-вывод, беднее инструменты копий и репликации. Обычно СУБД выносят на Linux даже в Windows-контуре.")
     if inp["db"] == "mssql":
@@ -430,6 +451,8 @@ def warnings(inp, d):
         add("info", "Kubernetes без отказоустойчивости: один управляющий узел и два рабочих. Отказ рабочего узла переживается, отказ управляющего оставляет приложение работать, но запрещает любые изменения до восстановления.")
     if inp["store"] == "fs" and (inp["ha"] or k8s):
         add("warn", "Тела документов на файловом хранилище при нескольких серверах приложений требуют общего тома (NFS, SMB, СХД). Такой том сам становится точкой отказа. Для отказоустойчивого контура рекомендуем S3.")
+    if inp["store"] == "s3":
+        add("info", "В типовых требованиях вендора из объектных хранилищ названы Cloud.ru, VK Cloud и Yandex Cloud. MinIO и СХД с S3 работают по тому же протоколу, но их поддержку уточните у вендора до закупки.")
     if not inp["monitoring"]:
         add("warn", "Без мониторинга об аварии узнают пользователи. Это самая дешёвая виртуальная машина в расчёте, лучше её оставить.")
     if not inp["backup"]:
@@ -465,10 +488,10 @@ def describe_inputs(res):
     db = "Microsoft SQL Server" if i["db"] == "mssql" else ("Postgres Pro" if i["pgKind"] == "pro" else "PostgreSQL")
     yes = lambda x: "да" if x else "нет"  # noqa: E731
     return [
-        ["Версия Directum RX", i["ver"]],
+        ["Версия Directum RX", i["ver"] + (" (ещё не вышла, расчёт по 26.3)" if i["ver"] == "27.1" else "")],
         ["Пользователей всего", d["T"]],
         ["Одновременно активных", js_str(d["U"]) + ("" if i["active"] > 0 else " (30% от общего числа)")],
-        ["Мобильных пользователей", d["M"]],
+        ["Одновременно в мобильном приложении", d["M"]],
         ["Документов в год", i["docsYear"]],
         ["Средний размер документа, КБ", i["docKB"]],
         ["Горизонт, лет", i["years"]],
@@ -1008,7 +1031,7 @@ def build_parser():
     s.add_argument("--from-url", dest="url", metavar="URL",
                    help="ссылка с https://drxinfra.ru/sizing.html (кнопка «Скопировать ссылку на расчёт»); остальные ключи её дополняют")
     s.add_argument("--preset", choices=sorted(PRESETS), help="типовой профиль со страницы: small (100 чел.), mid (500), big (2000, k8s), holding (10 000)")
-    s.add_argument("--rx-version", dest="ver", choices=VERSIONS, help="версия Directum RX (по умолчанию 26.2)")
+    s.add_argument("--rx-version", dest="ver", choices=VERSIONS, help="версия Directum RX (по умолчанию 26.3)")
     s.add_argument("--users", type=num, metavar="N", help="пользователей всего (300)")
     s.add_argument("--active", type=num, metavar="N", help="одновременно работающих; 0 или не задано: 30%% от всех")
     s.add_argument("--mobile", type=num, metavar="N", help="пользователей мобильного приложения (0)")
