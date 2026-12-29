@@ -1,0 +1,29 @@
+name: Ошибка
+description: Работает не так, как написано
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issue видно всем. Уберите адреса, логины, токены, фамилии и содержимое документов.
+        Нашли уязвимость? Порядок описан в [политике безопасности](https://github.com/drxinfra/rxops/security/policy).
+  - type: textarea
+    id: what
+    attributes:
+      label: Что произошло и чего вы ждали
+      description: Какой скил работал, что вы спросили и что он ответил
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как повторить
+  - type: input
+    id: version
+    attributes:
+      label: Версия rxops
+      placeholder: "0.6.0"
+  - type: input
+    id: where
+    attributes:
+      label: Агент и система (Claude Code, Kilo Code, Linux, Windows)

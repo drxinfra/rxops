@@ -90,6 +90,18 @@ python3 kilo/install.py --project      # в проект, в ./.kilo
 
 Агент работает там, где запущен: на сервере RX, на машине администратора с доступом к серверам по SSH или в контейнере с нужными клиентами (`psql`, `curl`, `kubectl`). Для ответов по справке своей версии RX подключите rxmcp, это делает скил `rx-connect`.
 
+## Работает вместе с
+
+rxops полезен и сам по себе. Остальные инструменты drxinfra ставятся по одному, когда понадобятся:
+
+| Инструмент | Роль | Что делает |
+|---|---|---|
+| [rxdoctor](https://drxinfra.ru/rxdoctor.html) | Находит | бесплатная проверка RX за полминуты: база, брокер, поиск, серверы, контейнеры. Отчёт со скрытыми именами можно отдать ИИ, агент запускает проверку сам через `rxdoctor mcp` |
+| [rxkb](https://drxinfra.ru/mcp.html) | Объясняет | MCP-сервер со справочником ошибок, статьями и калькуляторами, без установки |
+| [agent-guard](https://drxinfra.ru/agent-guard.html) | Страхует | спрашивает перед командой, которая меняет систему, и прячет секреты от модели |
+| [drxmon](https://drxinfra.ru/drxmon.html) | Следит | готовый мониторинг RX с тревогами и разбором |
+| [rxmcp](https://drxinfra.ru/rxmcp.html) | Для сотрудников | задания, документы, доски и проекты RX из чата с ИИ |
+
 ## Разработка
 
 - Как устроен скил и правила оформления: [docs/authoring.md](docs/authoring.md).
@@ -98,6 +110,10 @@ python3 kilo/install.py --project      # в проект, в ./.kilo
 - Общий маскировщик живёт в `shared/`, копии в скилах раскладывает `python3 tools/sync_shared.py`.
 - Справочник ошибок для `rx-logs` собирается из статей сайта: `python3 tools/sync_errors.py`.
 - Архивы релиза: `python3 tools/package.py`.
+
+## Обратная связь и участие
+
+[Ошибка или идея](https://github.com/drxinfra/rxops/issues/new/choose), [как прислать изменение](.github/CONTRIBUTING.md), [уязвимость](.github/SECURITY.md). Без GitHub: [Telegram](https://t.me/drxinfra_bot) или support@drxinfra.ru.
 
 ## Лицензия
 

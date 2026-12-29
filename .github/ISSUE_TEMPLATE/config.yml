@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Спросить в Telegram
+    url: https://t.me/drxinfra_bot
+    about: Если аккаунта на GitHub нет или вопрос не для всех
+  - name: Сообщить об уязвимости
+    url: https://github.com/drxinfra/rxops/security/policy
+    about: Не через открытый issue

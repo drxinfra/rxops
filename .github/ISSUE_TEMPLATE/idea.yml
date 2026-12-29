@@ -1,0 +1,14 @@
+name: Идея
+description: Чего-то не хватает
+labels: [enhancement]
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: Какую задачу хотите решить
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: Как это могло бы выглядеть
